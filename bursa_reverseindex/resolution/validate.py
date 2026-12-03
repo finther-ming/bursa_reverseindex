@@ -50,14 +50,16 @@ def validate(settings: Settings, use_ocr: bool, sample_size: int = DEFAULT_SAMPL
     context = Context(settings)
     truth = ground_truth(context)
     sample = random.Random(seed).sample(truth, min(sample_size, len(truth)))
-    log(f"ground truth {len(truth)}, sample {len(sample)}")
+    sampled = {document.relpath for document, *_ in sample}
+    aliases = context.learn_aliases((document, key) for document, key, *_ in truth if document.relpath not in sampled)
+    log(f"ground truth {len(truth)}, sample {len(sample)}, aliases learned without the sample {len(aliases)}")
     texts = collect_text(settings, context, [document for document, *_ in sample], use_ocr)
     tally: dict[str, Counter] = defaultdict(Counter)
     mistakes = []
     for document, key, attachment_type, anns in sample:
         evidence = texts.get(document.relpath)
         mentions = evidence.mentions if evidence else {}
-        chosen, method, _ = text_pick(context, document, attachment_type, mentions, frozenset(anns))
+        chosen, method, _ = text_pick(context, document, attachment_type, mentions, aliases, frozenset(anns))
         source = evidence.method if evidence else "missing"
         for group in ("all", f"text via {source}", f"category {document.folder or '-'}", f"rule {method}"):
             tally[group]["n"] += 1
@@ -65,7 +67,9 @@ def validate(settings: Settings, use_ocr: bool, sample_size: int = DEFAULT_SAMPL
                 tally[group]["placed"] += 1
                 tally[group]["correct"] += chosen == key
         if chosen and chosen != key:
-            mistakes.append(f"  {method:20s} {source:9s} true={key[:40]:40s} picked={chosen[:40]:40s} {document.relpath}")
+            mistakes.append(
+                f"  {method:20s} {source:9s} true={key[:40]:40s} picked={chosen[:40]:40s} {document.relpath}"
+            )
     exact, near, total = year_check(context)
     lines = [
         f"holdout: {len(sample)} documents whose company is known from an exact link (seed {seed}).",

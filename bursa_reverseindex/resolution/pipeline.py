@@ -9,9 +9,10 @@ from pathlib import Path
 from bursa_reverseindex.config import Settings
 from bursa_reverseindex.manifest import ManifestRow, write_manifest
 from bursa_reverseindex.parallel import process_pool
+from bursa_reverseindex.resolution.aliases import alias_hits, learn_aliases
 from bursa_reverseindex.resolution.documents import FOLDER_TYPES, Document, read_documents, walk_mirror, write_documents
 from bursa_reverseindex.resolution.linking import Evidence, LinkEvidence, LinkIndex, Window
-from bursa_reverseindex.resolution.names import Entity, classify, core, safe_filename
+from bursa_reverseindex.resolution.names import WARRANT_WORDS, Entity, classify, core, safe_filename
 from bursa_reverseindex.resolution.pages import scan_pages
 from bursa_reverseindex.resolution.textmatch import (
     CANDIDATE_RULE,
@@ -34,10 +35,20 @@ UNDATED = "undated"
 PROGRESS_EVERY = 2000
 PAGE_HEADER = ("ann_id", "company", "page_year", "stamp_year")
 LINK_HEADER = ("ann_id", "attachment_id", "attachment_type", "filename_key")
+NOT_ISSUER_ENDINGS = ("INVESTMENT BANK",)
 
 
 def log(message: str) -> None:
     print(time.strftime("%H:%M:%S ") + message, file=sys.stderr, flush=True)
+
+
+def searchable_company(key: str, entity: Entity) -> bool:
+    return (
+        entity.kind == "company"
+        and "BURSA" not in key.split()
+        and not WARRANT_WORDS.search(key)
+        and not key.endswith(NOT_ISSUER_ENDINGS)
+    )
 
 
 def build_index(settings: Settings) -> str:
@@ -104,9 +115,7 @@ class Context:
                 names_by_core[key][name] += 1
         self.canonical = {key: names.most_common(1)[0][0] for key, names in names_by_core.items()}
         self.entities: dict[str, Entity] = {key: classify(name) for key, name in self.canonical.items()}
-        company_cores = [
-            key for key, entity in self.entities.items() if entity.kind == "company" and "BURSA" not in key.split()
-        ]
+        company_cores = [key for key, entity in self.entities.items() if searchable_company(key, entity)]
         self.dictionary = CompanyDictionary(company_cores)
         company_set = frozenset(company_cores)
         self.company_anns = sorted(a for a, key in self.core_by_ann.items() if key in company_set)
@@ -123,6 +132,10 @@ class Context:
         self.index.finish()
         self.years = YearLookup({int(row["bucket"]): int(row["year"]) for row in read_rows(settings.years_tsv)})
         self.documents: list[Document] = read_documents(settings.documents_tsv)
+
+    def learn_aliases(self, labelled: Iterable[tuple[Document, str]]) -> dict[str, str]:
+        cores = self.dictionary.cores
+        return learn_aliases((document.filename, key) for document, key in labelled if key in cores)
 
     def cores_of(self, anns: Iterable[int]) -> set[str]:
         return {self.core_by_ann[a] for a in anns if a in self.core_by_ann}
@@ -194,41 +207,48 @@ def text_pick(
     document: Document,
     attachment_type: str | None,
     mentions: dict[str, Mention],
+    aliases: dict[str, str],
     excluded: frozenset[int] = frozenset(),
 ) -> tuple[str | None, str, Window | None]:
     filename_hits = context.dictionary.filename_matches(document.filename)
+    hits = alias_hits(document.filename, aliases)
     window = None
     if attachment_type:
         window = context.index.window(attachment_type, document.file_id, WINDOW_MARGIN, WINDOW_MAX_SPAN, excluded)
     if window:
         allowed = context.window_cores(window, excluded)
-        chosen = pick(rank(mentions, filename_hits, allowed), WINDOW_RULE)
+        chosen = pick(rank(mentions, filename_hits, allowed, hits), WINDOW_RULE)
         if chosen:
             return chosen, "text_in_time_window", window
-    chosen = pick(rank(mentions, filename_hits, None), GLOBAL_RULE)
+    chosen = pick(rank(mentions, filename_hits, None, hits), GLOBAL_RULE)
     if chosen:
         return chosen, "text_anywhere", window
     return None, "unresolved", window
 
 
 def text_resolution(
-    context: Context, document: Document, candidates: dict[str, tuple[int, str]], evidence: TextEvidence | None
+    context: Context,
+    document: Document,
+    candidates: dict[str, tuple[int, str]],
+    evidence: TextEvidence | None,
+    aliases: dict[str, str],
 ) -> Resolution:
     mentions = evidence.mentions if evidence else {}
     if candidates:
         filename_hits = context.dictionary.filename_matches(document.filename)
-        chosen = pick(rank(mentions, filename_hits, frozenset(candidates)), CANDIDATE_RULE)
+        hits = alias_hits(document.filename, aliases)
+        chosen = pick(rank(mentions, filename_hits, frozenset(candidates), hits), CANDIDATE_RULE)
         if chosen:
             ann_id, attachment_type = candidates[chosen]
             return Resolution(chosen, ann_id, attachment_type, "link_confirmed_by_text", "high")
         if len(candidates) == 1:
             only = next(iter(candidates))
             ann_id, attachment_type = candidates[only]
-            rival = pick(rank(mentions, filename_hits, None), GLOBAL_RULE)
+            rival = pick(rank(mentions, filename_hits, None, hits), GLOBAL_RULE)
             confidence = "low" if rival and rival != only else "medium"
             return Resolution(only, ann_id, attachment_type, "id_and_type", confidence)
     attachment_type = document.types[0] if document.types else None
-    chosen, method, window = text_pick(context, document, attachment_type, mentions)
+    chosen, method, window = text_pick(context, document, attachment_type, mentions, aliases)
     if chosen:
         return Resolution(chosen, None, attachment_type, method, "medium", window)
     return Resolution(None, None, attachment_type, method, "none", window)
@@ -350,16 +370,22 @@ def resolve(settings: Settings, use_ocr: bool) -> str:
     log(f"documents {len(context.documents)}, companies in dictionary {len(context.dictionary.cores)}")
     decisions: dict[str, Resolution] = {}
     pending: list[tuple[Document, dict[str, tuple[int, str]]]] = []
+    labelled: list[tuple[Document, str]] = []
     for document in context.documents:
         resolution, candidates = link_resolution(context, document, context.index.evidence(document))
         if resolution:
             decisions[document.relpath] = resolution
+            if resolution.method == "exact_link":
+                labelled.append((document, resolution.core))
         else:
             pending.append((document, candidates))
+    aliases = context.learn_aliases(labelled)
     log(f"linked directly {len(decisions)}, need text {len(pending)} (ocr {'on' if use_ocr else 'off'})")
+    log(f"filename aliases learned {len(aliases)}")
     texts = collect_text(settings, context, [document for document, _ in pending], use_ocr)
     for document, candidates in pending:
-        decisions[document.relpath] = text_resolution(context, document, candidates, texts.get(document.relpath))
+        evidence = texts.get(document.relpath)
+        decisions[document.relpath] = text_resolution(context, document, candidates, evidence, aliases)
     rows = manifest_rows(context, decisions)
     write_manifest(settings.manifest_tsv, rows)
     report = summarize(rows, texts)

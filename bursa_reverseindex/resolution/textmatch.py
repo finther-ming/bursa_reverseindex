@@ -1,4 +1,4 @@
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -9,12 +9,17 @@ MIN_COMPACT_FILENAME_MATCH = 6
 MAX_COMPACT_LENGTH = 80
 STRONG_WEIGHT = 3
 FILENAME_WEIGHT = 4
+ALIAS_WEIGHT = 4
+MAX_ALIASES_COUNTED = 2
+EARLY_WEIGHT = 2
+EARLY_TOKENS = 60
 
 
 @dataclass(frozen=True)
 class Mention:
     strong: int
     plain: int
+    first: int = 0
 
 
 @dataclass(frozen=True)
@@ -24,7 +29,7 @@ class Threshold:
 
 
 WINDOW_RULE = Threshold(min_score=3, ratio=2.0)
-GLOBAL_RULE = Threshold(min_score=6, ratio=3.0)
+GLOBAL_RULE = Threshold(min_score=10, ratio=4.0)
 CANDIDATE_RULE = Threshold(min_score=1, ratio=1.5)
 
 
@@ -48,7 +53,7 @@ class CompanyDictionary:
 
     def mentions(self, text: str) -> dict[str, Mention]:
         tokens = normalize(text).split()
-        counts: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+        counts: dict[str, list[int]] = {}
         position = 0
         while position < len(tokens):
             step = 1
@@ -59,11 +64,11 @@ class CompanyDictionary:
                 if phrase in self.cores:
                     end = position + size
                     strong = end < len(tokens) and tokens[end] in SUFFIX_WORDS
-                    counts[phrase][0 if strong else 1] += 1
+                    counts.setdefault(phrase, [0, 0, position])[0 if strong else 1] += 1
                     step = size
                     break
             position += step
-        return {name: Mention(strong, plain) for name, (strong, plain) in counts.items()}
+        return {name: Mention(strong, plain, first) for name, (strong, plain, first) in counts.items()}
 
     def filename_matches(self, filename: str) -> set[str]:
         text = compact(filename.rsplit(".", 1)[0])
@@ -78,17 +83,25 @@ class CompanyDictionary:
 
 
 def rank(
-    mentions: dict[str, Mention], filename_hits: set[str], allowed: frozenset[str] | set[str] | None = None
+    mentions: dict[str, Mention],
+    filename_hits: set[str],
+    allowed: frozenset[str] | set[str] | None = None,
+    alias_hits: Counter | None = None,
 ) -> list[tuple[float, str]]:
-    pool = set(mentions) | filename_hits
+    alias_hits = alias_hits or Counter()
+    pool = set(mentions) | filename_hits | set(alias_hits)
     if allowed is not None:
         pool &= allowed
     ranked = []
     for name in pool:
         mention = mentions.get(name, Mention(0, 0))
-        score = STRONG_WEIGHT * mention.strong + (mention.plain if plain_counts(name) else 0)
+        counted_plain = mention.plain if plain_counts(name) else 0
+        score = STRONG_WEIGHT * mention.strong + counted_plain
+        if (mention.strong or counted_plain) and mention.first < EARLY_TOKENS:
+            score += EARLY_WEIGHT
         if name in filename_hits:
             score += FILENAME_WEIGHT
+        score += ALIAS_WEIGHT * min(alias_hits[name], MAX_ALIASES_COUNTED)
         if score > 0:
             ranked.append((float(score), name))
     ranked.sort(key=lambda item: (-item[0], item[1]))

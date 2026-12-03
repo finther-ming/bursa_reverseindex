@@ -3,10 +3,11 @@ from dataclasses import dataclass
 
 LEGAL_SUFFIXES = ("BERHAD", "BHD", "SDN", "LIMITED", "LTD", "PLC")
 NON_ALNUM = re.compile(r"[^A-Z0-9]+")
+REIT_WORD = re.compile(r"\bREIT\b")
 UNSAFE = re.compile(r'[\\/:*?"<>|\x00-\x1f]+')
 TRAILING_BHD = re.compile(r"\bBHD\.?$")
 WARRANT_NAME = re.compile(
-    r"^(?P<code>[A-Z0-9][A-Z0-9&.']*(?:-[A-Z0-9]+)+)\s*:\s*(?P<body>.*?)\s*\((?P<issuer>[A-Z][A-Z0-9&. ]{0,15})\)\s*$"
+    r"^(?P<code>[A-Z0-9][A-Z0-9&.']*(?:-[A-Z0-9]+)*)\s*:\s*(?P<body>.*?)\s*\((?P<issuer>[A-Z][A-Z0-9&. ]{0,15})\)\s*$"
 )
 WARRANT_WORDS = re.compile(r"\b(?:CW|PW|BW|CBBC|WARRANTS?|BASKET)\b")
 WARRANT_CODE = re.compile(r"-C[A-Z0-9]{1,4}$")
@@ -21,7 +22,8 @@ class Entity:
 
 
 def normalize(text: str) -> str:
-    return " ".join(NON_ALNUM.sub(" ", text.upper().replace("&", " AND ")).split())
+    words = NON_ALNUM.sub(" ", text.upper().replace("&", " AND "))
+    return " ".join(REIT_WORD.sub("REAL ESTATE INVESTMENT TRUST", words).split())
 
 
 def core(name: str) -> str:
@@ -66,7 +68,8 @@ def display_name(name: str) -> str:
 def classify(name: str) -> Entity:
     text = " ".join(name.upper().split())
     match = WARRANT_NAME.match(text)
-    if match and (WARRANT_WORDS.search(match.group("body")) or WARRANT_CODE.search(match.group("code"))):
+    hyphenated = WARRANT_CODE.search(match.group("code")) if match else None
+    if match and (WARRANT_WORDS.search(match.group("body")) or hyphenated):
         issuer = safe_part(match.group("issuer"))
         return Entity("warrant", ("structured_warrants", issuer, safe_part(match.group("code"))))
     return Entity("company", ("companies", display_name(text)))

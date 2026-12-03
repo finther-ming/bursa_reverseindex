@@ -19,6 +19,10 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(entity.folders, ("structured_warrants", "MIBB", "MRCB-C47"))
         self.assertEqual(classify("ZA-RHB: BASKET CW (RHB)").folders, ("structured_warrants", "RHB", "ZA-RHB"))
 
+    def test_warrant_code_without_hyphen(self):
+        entity = classify("MAYBANKC55: CW MALAYAN BANKING BERHAD (KIBB)")
+        self.assertEqual(entity.folders, ("structured_warrants", "KIBB", "MAYBANKC55"))
+
     def test_company_with_brackets_is_not_a_warrant(self):
         entity = classify("AEON CO. (M) BHD")
         self.assertEqual(entity.kind, "company")
