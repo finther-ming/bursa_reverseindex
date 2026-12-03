@@ -135,9 +135,11 @@ class Context:
 
     def year_of(self, resolution: Resolution) -> int | None:
         if resolution.ann_id is not None:
-            return self.years.year(resolution.ann_id)
+            return self.stamp_years.get(resolution.ann_id) or self.years.year(resolution.ann_id)
         if resolution.window is not None:
-            return self.years.year((resolution.window[0] + resolution.window[1]) // 2)
+            earlier = self.years.year(resolution.window[0] + WINDOW_MARGIN)
+            later = self.years.year(resolution.window[1] - WINDOW_MARGIN)
+            return earlier if earlier == later else None
         return None
 
 
