@@ -16,6 +16,13 @@ class Evidence:
 
 
 @dataclass(frozen=True)
+class Window:
+    low: int
+    high: int
+    neighbours: frozenset[int]
+
+
+@dataclass(frozen=True)
 class LinkEvidence:
     same_type: Evidence | None
     other_type: Evidence | None
@@ -97,7 +104,7 @@ class LinkIndex:
         margin: int,
         max_span: int,
         excluded: frozenset[int] = frozenset(),
-    ) -> tuple[int, int] | None:
+    ) -> Window | None:
         below, above = self.neighbour_anns(attachment_type, attachment_id, excluded)
         if not below or not above:
             return None
@@ -105,4 +112,4 @@ class LinkIndex:
         low, high = min(values), max(values)
         if high - low > max_span:
             return None
-        return low - margin, high + margin
+        return Window(low - margin, high + margin, frozenset(values))

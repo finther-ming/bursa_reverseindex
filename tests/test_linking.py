@@ -1,7 +1,7 @@
 import unittest
 
 from bursa_reverseindex.resolution.documents import Document
-from bursa_reverseindex.resolution.linking import Evidence, LinkIndex
+from bursa_reverseindex.resolution.linking import Evidence, LinkIndex, Window
 
 
 def document(file_id, filename, types, folder="DS", masked=False):
@@ -33,7 +33,7 @@ class LinkingTest(unittest.TestCase):
         self.assertEqual(evidence.listing, Evidence("EA_DS", frozenset({400})))
 
     def test_window_spans_neighbour_announcements(self):
-        self.assertEqual(self.index.window("EA_DS", 8, margin=10, max_span=1000), (90, 310))
+        self.assertEqual(self.index.window("EA_DS", 8, margin=10, max_span=1000), Window(90, 310, frozenset({100, 300})))
         self.assertIsNone(self.index.window("EA_DS", 8, margin=10, max_span=50))
 
     def test_window_skips_excluded_announcements(self):

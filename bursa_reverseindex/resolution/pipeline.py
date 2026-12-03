@@ -10,7 +10,7 @@ from bursa_reverseindex.config import Settings
 from bursa_reverseindex.manifest import ManifestRow, write_manifest
 from bursa_reverseindex.parallel import process_pool
 from bursa_reverseindex.resolution.documents import FOLDER_TYPES, Document, read_documents, walk_mirror, write_documents
-from bursa_reverseindex.resolution.linking import Evidence, LinkEvidence, LinkIndex
+from bursa_reverseindex.resolution.linking import Evidence, LinkEvidence, LinkIndex, Window
 from bursa_reverseindex.resolution.names import Entity, classify, core, safe_filename
 from bursa_reverseindex.resolution.pages import scan_pages
 from bursa_reverseindex.resolution.textmatch import (
@@ -69,7 +69,7 @@ class Resolution:
     attachment_type: str | None
     method: str
     confidence: str
-    window: tuple[int, int] | None = None
+    window: Window | None = None
 
 
 @dataclass(frozen=True)
@@ -83,12 +83,15 @@ class Context:
     def __init__(self, settings: Settings):
         self.company_by_ann: dict[int, str] = {}
         self.stamp_years: dict[int, int] = {}
+        self.page_years: dict[int, int] = {}
         for row in read_rows(settings.pages_tsv):
             ann_id = int(row["ann_id"])
             if row["company"]:
                 self.company_by_ann[ann_id] = row["company"]
             if row["stamp_year"]:
                 self.stamp_years[ann_id] = int(row["stamp_year"])
+            if row["page_year"]:
+                self.page_years[ann_id] = int(row["page_year"])
         core_of_name: dict[str, str] = {}
         self.core_by_ann: dict[int, str] = {}
         names_by_core: dict[str, Counter] = defaultdict(Counter)
@@ -124,22 +127,24 @@ class Context:
     def cores_of(self, anns: Iterable[int]) -> set[str]:
         return {self.core_by_ann[a] for a in anns if a in self.core_by_ann}
 
-    def window_cores(self, window: tuple[int, int], excluded: frozenset[int] = frozenset()) -> frozenset[str]:
-        start = bisect_left(self.company_anns, window[0])
-        stop = bisect_right(self.company_anns, window[1])
+    def window_cores(self, window: Window, excluded: frozenset[int] = frozenset()) -> frozenset[str]:
+        start = bisect_left(self.company_anns, window.low)
+        stop = bisect_right(self.company_anns, window.high)
         if not excluded:
             return frozenset(self.company_ann_cores[start:stop])
         return frozenset(
             self.company_ann_cores[i] for i in range(start, stop) if self.company_anns[i] not in excluded
         )
 
+    def ann_year(self, ann_id: int) -> int | None:
+        return self.stamp_years.get(ann_id) or self.page_years.get(ann_id) or self.years.year(ann_id)
+
     def year_of(self, resolution: Resolution) -> int | None:
         if resolution.ann_id is not None:
-            return self.stamp_years.get(resolution.ann_id) or self.years.year(resolution.ann_id)
+            return self.ann_year(resolution.ann_id)
         if resolution.window is not None:
-            earlier = self.years.year(resolution.window[0] + WINDOW_MARGIN)
-            later = self.years.year(resolution.window[1] - WINDOW_MARGIN)
-            return earlier if earlier == later else None
+            years = {self.ann_year(ann_id) for ann_id in resolution.window.neighbours}
+            return years.pop() if len(years) == 1 else None
         return None
 
 
@@ -190,7 +195,7 @@ def text_pick(
     attachment_type: str | None,
     mentions: dict[str, Mention],
     excluded: frozenset[int] = frozenset(),
-) -> tuple[str | None, str, tuple[int, int] | None]:
+) -> tuple[str | None, str, Window | None]:
     filename_hits = context.dictionary.filename_matches(document.filename)
     window = None
     if attachment_type:

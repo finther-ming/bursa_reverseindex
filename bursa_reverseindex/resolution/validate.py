@@ -27,7 +27,7 @@ def ground_truth(context: Context) -> list[tuple[Document, str, str, frozenset[i
 def year_check(context: Context) -> tuple[int, int, int]:
     exact = near = total = 0
     for ann_id, year in context.stamp_years.items():
-        guess = context.years.year(ann_id)
+        guess = context.page_years.get(ann_id) or context.years.year(ann_id)
         total += 1
         exact += guess == year
         near += guess is not None and abs(guess - year) <= 1
@@ -53,6 +53,7 @@ def validate(settings: Settings, use_ocr: bool, sample_size: int = DEFAULT_SAMPL
     log(f"ground truth {len(truth)}, sample {len(sample)}")
     texts = collect_text(settings, context, [document for document, *_ in sample], use_ocr)
     tally: dict[str, Counter] = defaultdict(Counter)
+    mistakes = []
     for document, key, attachment_type, anns in sample:
         evidence = texts.get(document.relpath)
         mentions = evidence.mentions if evidence else {}
@@ -63,6 +64,8 @@ def validate(settings: Settings, use_ocr: bool, sample_size: int = DEFAULT_SAMPL
             if chosen:
                 tally[group]["placed"] += 1
                 tally[group]["correct"] += chosen == key
+        if chosen and chosen != key:
+            mistakes.append(f"  {method:20s} {source:9s} true={key[:40]:40s} picked={chosen[:40]:40s} {document.relpath}")
     exact, near, total = year_check(context)
     lines = [
         f"holdout: {len(sample)} documents whose company is known from an exact link (seed {seed}).",
@@ -73,6 +76,9 @@ def validate(settings: Settings, use_ocr: bool, sample_size: int = DEFAULT_SAMPL
         "",
         f"year estimate vs page timestamps: exact {percent(exact, total).strip()}, "
         f"within one year {percent(near, total).strip()} of {total} pages",
+        "",
+        f"wrong picks ({len(mistakes)}):",
+        *mistakes,
     ]
     report = "\n".join(lines) + "\n"
     settings.validation_report.write_text(report, encoding="utf-8")
