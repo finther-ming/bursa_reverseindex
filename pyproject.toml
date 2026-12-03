@@ -1,0 +1,30 @@
+[project]
+name = "bursa-reverseindex"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+ocr = ["rapidocr-onnxruntime", "pypdfium2"]
+dev = ["ruff"]
+
+[project.scripts]
+bursa-reverseindex = "bursa_reverseindex.__main__:main"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = [".venv", "venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "E722", "S102", "S307", "S110", "S112", "BLE001", "TID251", "TID252"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"time.sleep".msg = "Do not stall with time.sleep; wait on a real condition such as a subprocess timeout or process exit."
+
+[tool.ruff.lint.per-file-ignores]
+"bursa_reverseindex/system_calls/**" = ["E722", "S102", "S307", "S110", "S112", "BLE001", "TID251"]
+"tools/dune_comments.py" = ["E741"]

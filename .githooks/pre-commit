@@ -1,0 +1,6 @@
+#!/usr/bin/env python
+import runpy
+import sys
+
+sys.argv = ["dune_comments.py", "--commit"]
+runpy.run_path("tools/dune_comments.py", run_name="__main__")

@@ -1,0 +1,5 @@
+extend = "../../pyproject.toml"
+
+[lint.flake8-tidy-imports.banned-api]
+"time.sleep".msg = "Do not stall with time.sleep; wait on a real condition such as a subprocess timeout or process exit."
+"bursa_reverseindex.arrangement".msg = "resolution must not import arrangement; hand data over through bursa_reverseindex.manifest instead."
