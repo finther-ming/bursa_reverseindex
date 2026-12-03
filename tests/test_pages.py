@@ -24,6 +24,15 @@ Quarterly rpt on consolidated results for the financial period ended 31 Mar 2026
 </a>
 """
 
+ANNOUNCED_CELL = """<h3>Quarterly rpt for the financial period ended 31 Jul 2027</h3>
+<table><tr><td class="company_name">JOHAN HOLDINGS BERHAD</td></tr></table>
+<p>31 Jul 2027, 31 Jul 2027, 31 Jul 2027</p>
+<tr valign="top">
+    <td class="formContentLabelH" width="31%">Date Announced</td>
+    <td class="formContentDataH" width="69%">24 Sep 2026</td>
+</tr>
+"""
+
 TABLE_AFTER_TITLE = """<h3>Final Dividend </h3>
 <table border="1" cellpadding="3" cellspacing="0">
 <tr>
@@ -46,6 +55,11 @@ class PagesTest(unittest.TestCase):
         page = parse_page(3672223, NEW_LAYOUT)
         self.assertEqual(page.company, "KEY ALLIANCE GROUP BERHAD")
         self.assertEqual(page.links, (PageLink(238916, "EA_FR", filename_key("KAG- Q4 FY 2026.pdf")),))
+
+    def test_date_announced_cell_beats_most_common_year(self):
+        page = parse_page(3708412, ANNOUNCED_CELL)
+        self.assertEqual(page.year, 2027)
+        self.assertEqual(page.stamp_year, 2026)
 
     def test_company_table_with_line_breaks(self):
         page = parse_page(2941682, TABLE_AFTER_TITLE)

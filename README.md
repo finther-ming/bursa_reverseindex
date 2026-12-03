@@ -28,8 +28,19 @@ to its attachments, so the pipeline works through these sources, strongest first
 | `text_anywhere` | the text names one company far more often than any other | medium |
 | `unresolved` | none of the above; the file goes to `_UNKNOWN_COMPANY` | none |
 
-`validate` measures the two text methods against documents whose company is already known from an exact link.
-The year comes from the announcement number, calibrated against the dates printed on the announcement pages.
+Text scoring counts each company name found in the first pages (longest name wins, `REIT` is read as
+`REAL ESTATE INVESTMENT TRUST`). A name followed by `Berhad`/`Bhd` counts most, and a name in the letterhead earns a
+bonus. The filename adds weight in two ways: the full name squeezed together (`AstralSupreme`), and short names
+(`Tropicana`, `GHLSYS`) learned from filenames of documents whose company is already known from an exact link.
+Investment banks and warrant names are left out of the name list, because they appear as advisers and issuers in
+other companies' documents.
+
+`validate` hides the links of 1,500 documents whose company is known and guesses it from text and filename alone
+(short names are learned without those 1,500). On the last run, 98.5% of the guesses were right and 85.4% of the
+documents got a guess; the rest went to `_UNKNOWN_COMPANY`.
+
+The year is the `Date Announced` printed on the document's own announcement page. A document found only by its
+text takes the year of the announcements just before and after it, when they agree; otherwise it goes to `undated`.
 
 ## Running on N2
 

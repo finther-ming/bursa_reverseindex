@@ -95,7 +95,9 @@ class Context:
         self.company_by_ann: dict[int, str] = {}
         self.stamp_years: dict[int, int] = {}
         self.page_years: dict[int, int] = {}
+        self.page_count = 0
         for row in read_rows(settings.pages_tsv):
+            self.page_count += 1
             ann_id = int(row["ann_id"])
             if row["company"]:
                 self.company_by_ann[ann_id] = row["company"]

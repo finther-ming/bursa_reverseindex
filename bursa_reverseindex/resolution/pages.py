@@ -27,6 +27,11 @@ DATE_IN_WORDS = re.compile(
 )
 DATE_WITH_SLASHES = re.compile(r"\b\d{1,2}/\d{1,2}/((?:19|20)\d{2})\b")
 TIMESTAMP = re.compile(r"\b\d{2}/\d{2}/((?:19|20)\d{2}) \d{2}:\d{2}:\d{2} [AP]M\b")
+DATE_ANNOUNCED = re.compile(
+    r"Date\s+Announced\s*</td>\s*<td[^>]*>\s*(?:<[^>]+>\s*)*"
+    r"\d{1,2}[\s/-]+(?:[A-Z]{3,9}|\d{1,2})[\s/-]+((?:19|20)\d{2})\b",
+    re.I,
+)
 FIELD_LABELS = {"TYPE", "NAME", "SUBJECT", "NO", "DATE", "CONTENTS", "REMARKS", "DESCRIPTION"}
 
 
@@ -98,8 +103,11 @@ def page_year(text: str) -> int | None:
 
 
 def stamp_year(text: str) -> int | None:
-    found = TIMESTAMP.search(text)
-    return int(found.group(1)) if found else None
+    for pattern in (DATE_ANNOUNCED, TIMESTAMP):
+        found = pattern.search(text)
+        if found:
+            return int(found.group(1))
+    return None
 
 
 def parse_page(ann_id: int, text: str) -> Page:

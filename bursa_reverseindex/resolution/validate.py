@@ -78,8 +78,10 @@ def validate(settings: Settings, use_ocr: bool, sample_size: int = DEFAULT_SAMPL
         "",
         *format_table(tally),
         "",
-        f"year estimate vs page timestamps: exact {percent(exact, total).strip()}, "
-        f"within one year {percent(near, total).strip()} of {total} pages",
+        f"announcement date printed on {total} of {context.page_count} pages "
+        f"({percent(total, context.page_count).strip()}); that date is the year used.",
+        f"fallback estimate for pages without it, checked on pages with it: exact {percent(exact, total).strip()}, "
+        f"within one year {percent(near, total).strip()}",
         "",
         f"wrong picks ({len(mistakes)}):",
         *mistakes,
