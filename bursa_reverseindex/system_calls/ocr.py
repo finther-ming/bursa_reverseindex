@@ -1,4 +1,4 @@
-import os
+import importlib.util
 import tempfile
 from pathlib import Path
 
@@ -6,25 +6,28 @@ from bursa_reverseindex.system_calls.pdf import render_pages
 
 RENDER_DPI = 200
 ENGINE: dict[str, object] = {}
+QUIET_SINGLE_THREAD = {
+    "Global.log_level": "critical",
+    "EngineConfig.onnxruntime.intra_op_num_threads": 1,
+    "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+}
 
 
 def load_engine():
     if "engine" not in ENGINE:
-        os.environ.setdefault("OMP_NUM_THREADS", "1")
         try:
             from rapidocr import RapidOCR
+
+            ENGINE["engine"] = RapidOCR(params=QUIET_SINGLE_THREAD)
         except ImportError:
             from rapidocr_onnxruntime import RapidOCR
-        ENGINE["engine"] = RapidOCR()
+
+            ENGINE["engine"] = RapidOCR()
     return ENGINE["engine"]
 
 
 def available() -> bool:
-    try:
-        load_engine()
-    except Exception:
-        return False
-    return True
+    return any(importlib.util.find_spec(name) for name in ("rapidocr", "rapidocr_onnxruntime"))
 
 
 def lines_from(output) -> list[str]:
