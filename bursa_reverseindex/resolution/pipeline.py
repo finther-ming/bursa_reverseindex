@@ -3,7 +3,7 @@ import time
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from bursa_reverseindex.config import Settings
@@ -14,6 +14,7 @@ from bursa_reverseindex.resolution.documents import FOLDER_TYPES, Document, read
 from bursa_reverseindex.resolution.linking import Evidence, LinkEvidence, LinkIndex, Window
 from bursa_reverseindex.resolution.names import WARRANT_WORDS, Entity, classify, core, safe_filename
 from bursa_reverseindex.resolution.pages import scan_pages
+from bursa_reverseindex.resolution.review_store import accepted_reviews
 from bursa_reverseindex.resolution.textmatch import (
     CANDIDATE_RULE,
     GLOBAL_RULE,
@@ -36,6 +37,8 @@ PROGRESS_EVERY = 2000
 PAGE_HEADER = ("ann_id", "company", "page_year", "stamp_year")
 LINK_HEADER = ("ann_id", "attachment_id", "attachment_type", "filename_key")
 NOT_ISSUER_ENDINGS = ("INVESTMENT BANK",)
+LLM_READ = "llm_read"
+LLM_CONFIRMED = "id_and_type_confirmed_by_llm"
 
 
 def log(message: str) -> None:
@@ -366,7 +369,16 @@ def summarize(rows: list[ManifestRow], texts: dict[str, TextEvidence]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def resolve(settings: Settings, use_ocr: bool) -> str:
+@dataclass(frozen=True)
+class Decided:
+    context: Context
+    decisions: dict[str, Resolution]
+    texts: dict[str, TextEvidence]
+    aliases: dict[str, str]
+    link_candidates: dict[str, dict[str, tuple[int, str]]]
+
+
+def decide(settings: Settings, use_ocr: bool) -> Decided:
     log("loading index")
     context = Context(settings)
     log(f"documents {len(context.documents)}, companies in dictionary {len(context.dictionary.cores)}")
@@ -388,8 +400,44 @@ def resolve(settings: Settings, use_ocr: bool) -> str:
     for document, candidates in pending:
         evidence = texts.get(document.relpath)
         decisions[document.relpath] = text_resolution(context, document, candidates, evidence, aliases)
-    rows = manifest_rows(context, decisions)
+    link_candidates = {document.relpath: candidates for document, candidates in pending if candidates}
+    return Decided(context, decisions, texts, aliases, link_candidates)
+
+
+def needs_review(resolution: Resolution) -> bool:
+    return resolution.method == "unresolved" or resolution.confidence == "low"
+
+
+def document_window(context: Context, document: Document, attachment_type: str | None) -> Window | None:
+    if not attachment_type:
+        return None
+    return context.index.window(attachment_type, document.file_id, WINDOW_MARGIN, WINDOW_MAX_SPAN)
+
+
+def apply_reviews(context: Context, decisions: dict[str, Resolution], reviews: dict[str, str]) -> int:
+    applied = 0
+    for document in context.documents:
+        resolution = decisions[document.relpath]
+        chosen = reviews.get(document.relpath)
+        if not chosen or chosen not in context.dictionary.cores or not needs_review(resolution):
+            continue
+        if chosen == resolution.core:
+            decisions[document.relpath] = replace(resolution, method=LLM_CONFIRMED, confidence="medium")
+        else:
+            window = resolution.window or document_window(context, document, resolution.attachment_type)
+            attachment_type = resolution.attachment_type
+            decisions[document.relpath] = Resolution(chosen, None, attachment_type, LLM_READ, "medium", window)
+        applied += 1
+    return applied
+
+
+def resolve(settings: Settings, use_ocr: bool) -> str:
+    decided = decide(settings, use_ocr)
+    reviews = accepted_reviews(settings.review_tsv)
+    applied = apply_reviews(decided.context, decided.decisions, reviews)
+    log(f"LLM reviews applied {applied} (accepted on file {len(reviews)})")
+    rows = manifest_rows(decided.context, decided.decisions)
     write_manifest(settings.manifest_tsv, rows)
-    report = summarize(rows, texts)
+    report = summarize(rows, decided.texts)
     settings.resolve_report.write_text(report, encoding="utf-8")
     return report

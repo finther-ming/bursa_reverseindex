@@ -8,6 +8,8 @@ DEFAULT_OUTPUT = Path("/mnt/SSD2/finther_ming/bursa_rawfiles")
 DEFAULT_REMOTE = "finther_ming@192.168.100.129"
 REMOTE_MIRROR = "/mnt/secstorage/bursa-mirror/"
 REMOTE_HTML = "/mnt/secstorage/bursa-html-full/"
+DEFAULT_LLM_ENDPOINT = "http://localhost:8090/v1"
+DEFAULT_LLM_MODEL = "Qwen/Qwen3-Next-80B-A3B-Instruct-FP8"
 REMOTE_HANDOVER_ITEMS = (
     "/mnt/secstorage/amirul_crawler/handover/INDEX",
     "/mnt/secstorage/amirul_crawler/handover/TO_IJAN",
@@ -73,3 +75,19 @@ class Settings:
     @property
     def validation_report(self) -> Path:
         return self.work / "validation_report.txt"
+
+    @property
+    def review_tsv(self) -> Path:
+        return self.work / "llm_review.tsv"
+
+    @property
+    def review_report(self) -> Path:
+        return self.work / "review_report.txt"
+
+    @property
+    def review_validation_tsv(self) -> Path:
+        return self.work / "llm_review_validation.tsv"
+
+    @property
+    def review_validation_report(self) -> Path:
+        return self.work / "review_validation_report.txt"

@@ -26,6 +26,8 @@ to its attachments, so the pipeline works through these sources, strongest first
 | `id_and_type` | an announcement links to this id + type under another filename | medium (`low` when the text names another company) |
 | `text_in_time_window` | the text (or OCR of a scan) names a company that announced around the same time | medium |
 | `text_anywhere` | the text names one company far more often than any other | medium |
+| `llm_read` | the rules were unsure; the local LLM read the text and picked a company, quoting the line that names it | medium |
+| `id_and_type_confirmed_by_llm` | an `id_and_type` match that the text seemed to contradict, confirmed by the LLM | medium |
 | `unresolved` | none of the above; the file goes to `_UNKNOWN_COMPANY` | none |
 
 Text scoring counts each company name found in the first pages (longest name wins, `REIT` is read as
@@ -38,6 +40,26 @@ other companies' documents.
 `validate` hides the links of 1,500 documents whose company is known and guesses it from text and filename alone
 (short names are learned without those 1,500). On the last run, 98.5% of the guesses were right and 85.4% of the
 documents got a guess; the rest went to `_UNKNOWN_COMPANY`.
+
+## LLM review of the leftovers
+
+Files still `unresolved`, and `id_and_type` matches marked `low`, can be read by the local LLM on N2
+(Qwen3-Next-80B at `http://localhost:8090/v1`). For each file it gets the filename, the category, the first pages
+of text (OCR already cached) and a short list of candidate companies: those named in the text or filename, with
+hints such as "announced around the same time". The server only lets it answer with a name from that list or
+`NONE`, and it must quote the line that names the company. The answer is kept only when the confidence is high or
+medium, the quote really is in the text, and the quote names that company. Every answer, kept or not, is stored
+in `bursa_work/llm_review.tsv`, so a stopped run carries on where it left off.
+
+    .venv/bin/python -m bursa_reverseindex review-validate   # measure it first on documents whose company is known
+    .venv/bin/python -m bursa_reverseindex review            # ask about the leftovers
+    .venv/bin/python -m bursa_reverseindex resolve           # applies the kept answers
+    .venv/bin/python -m bursa_reverseindex arrange
+
+The model server handles one request at a time and is shared, so other users' requests wait at most one answer
+(a few seconds) behind this job.
+
+## Years
 
 The year is the `Date Announced` printed on the document's own announcement page. A document found only by its
 text takes the year of the announcements just before and after it, when they agree; otherwise it goes to `undated`.

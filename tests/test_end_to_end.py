@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import unittest
@@ -7,6 +8,7 @@ from bursa_reverseindex.arrangement.builder import arrange
 from bursa_reverseindex.config import Settings
 from bursa_reverseindex.manifest import read_manifest
 from bursa_reverseindex.resolution.pipeline import build_index, resolve
+from bursa_reverseindex.resolution.review import review
 
 PAGES = {
     1001: """<h3>EGM</h3><table><tr><td>ALPHA HOLDINGS BERHAD</td></tr></table><p>dated 5 January 2010</p>
@@ -27,6 +29,7 @@ DOCUMENTS = {
     "ALPHA HOLDINGS BERHAD",
     "0-29999/50/DS/Profile.pdf": "director profile",
     "0-29999/60/_UNCATEGORISED/scan.txt": "nothing readable",
+    "0-29999/70/_UNCATEGORISED/letter.txt": "BETA TECHNOLOGY BHD writes about ALPHA HOLDINGS BERHAD",
 }
 
 
@@ -58,6 +61,24 @@ class EndToEndTest(unittest.TestCase):
             pn21 = rows["0-29999/40/DS/Annexure PN21-C.txt"]
             self.assertEqual((pn21.entity, pn21.method), ("ALPHA HOLDINGS BERHAD", "text_in_time_window"))
             self.assertEqual(rows["0-29999/60/_UNCATEGORISED/scan.txt"].kind, "unknown")
+            self.assertEqual(rows["0-29999/70/_UNCATEGORISED/letter.txt"].kind, "unknown")
+
+            asked = []
+
+            def ask(messages, schema):
+                asked.append(schema["properties"]["company"]["enum"])
+                return json.dumps({"evidence": "BETA TECHNOLOGY BHD", "company": "BETA TECHNOLOGY BHD",
+                                   "confidence": "high"})
+
+            review(settings, use_ocr=False, ask=ask, model="test-model")
+            self.assertEqual(asked, [["ALPHA HOLDINGS BERHAD", "BETA TECHNOLOGY BHD", "NONE"]])
+            resolve(settings, use_ocr=False)
+            rows = {row.source_relpath: row for row in read_manifest(settings.manifest_tsv)}
+            letter = rows["0-29999/70/_UNCATEGORISED/letter.txt"]
+            self.assertEqual((letter.entity, letter.method, letter.confidence),
+                             ("BETA TECHNOLOGY BHD", "llm_read", "medium"))
+            review(settings, use_ocr=False, ask=ask, model="test-model")
+            self.assertEqual(len(asked), 1)
 
             stats = arrange(settings.manifest_tsv, settings.mirror, settings.output)
             self.assertEqual(stats.linked, len(DOCUMENTS))

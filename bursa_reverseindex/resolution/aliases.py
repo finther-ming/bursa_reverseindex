@@ -8,12 +8,15 @@ MIN_OCCURRENCES = 2
 MIN_PURITY = 0.9
 
 
-def filename_tokens(filename: str) -> set[str]:
-    stem = filename.rsplit(".", 1)[0].upper()
-    words = [token for token in FILENAME_TOKEN.findall(stem) if not token.isdigit()]
+def word_tokens(text: str) -> set[str]:
+    words = [token for token in FILENAME_TOKEN.findall(text.upper()) if not token.isdigit()]
     tokens = {word for word in words if len(word) >= MIN_TOKEN_LENGTH}
     tokens.update(f"{first} {second}" for first, second in zip(words, words[1:]))
     return tokens
+
+
+def filename_tokens(filename: str) -> set[str]:
+    return word_tokens(filename.rsplit(".", 1)[0])
 
 
 def learn_aliases(labelled: Iterable[tuple[str, str]]) -> dict[str, str]:
@@ -32,3 +35,7 @@ def learn_aliases(labelled: Iterable[tuple[str, str]]) -> dict[str, str]:
 
 def alias_hits(filename: str, aliases: dict[str, str]) -> Counter:
     return Counter(aliases[token] for token in filename_tokens(filename) if token in aliases)
+
+
+def aliased_companies(text: str, aliases: dict[str, str]) -> set[str]:
+    return {aliases[token] for token in word_tokens(text) if token in aliases}

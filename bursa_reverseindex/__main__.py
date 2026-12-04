@@ -1,9 +1,12 @@
 import argparse
 import sys
+from functools import partial
 from pathlib import Path
 
 from bursa_reverseindex.arrangement.builder import arrange
 from bursa_reverseindex.config import (
+    DEFAULT_LLM_ENDPOINT,
+    DEFAULT_LLM_MODEL,
     DEFAULT_OUTPUT,
     DEFAULT_REMOTE,
     DEFAULT_SOURCE,
@@ -15,8 +18,14 @@ from bursa_reverseindex.config import (
     default_workers,
 )
 from bursa_reverseindex.resolution.pipeline import build_index, resolve
+from bursa_reverseindex.resolution.review import (
+    DEFAULT_AGREEMENT_SAMPLE,
+    DEFAULT_VALIDATION_SAMPLE,
+    review,
+    validate_review,
+)
 from bursa_reverseindex.resolution.validate import DEFAULT_SAMPLE, DEFAULT_SEED, validate
-from bursa_reverseindex.system_calls import ocr, rsync
+from bursa_reverseindex.system_calls import llm, ocr, rsync
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -33,12 +42,22 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         ("resolve", "name the company of every document and write the manifest"),
         ("validate", "measure text-based naming against documents whose company is known"),
         ("all", "index, resolve and arrange"),
+        ("review", "ask the LLM about documents the rules left unknown or doubtful"),
+        ("review-validate", "measure the LLM review on documents whose company is known"),
     ):
         command = commands.add_parser(name, help=help_text)
         command.add_argument("--ocr", choices=("auto", "on", "off"), default="auto")
         if name == "validate":
             command.add_argument("--sample", type=int, default=DEFAULT_SAMPLE)
             command.add_argument("--seed", type=int, default=DEFAULT_SEED)
+        if name.startswith("review"):
+            command.add_argument("--endpoint", default=DEFAULT_LLM_ENDPOINT, help="OpenAI-compatible base URL")
+            command.add_argument("--model", default=DEFAULT_LLM_MODEL)
+        if name == "review":
+            command.add_argument("--limit", type=int, default=None, help="review at most this many documents")
+        if name == "review-validate":
+            command.add_argument("--sample", type=int, default=DEFAULT_VALIDATION_SAMPLE)
+            command.add_argument("--agreement", type=int, default=DEFAULT_AGREEMENT_SAMPLE)
     commands.add_parser("arrange", help="build the hard-linked company tree from the manifest")
     return parser.parse_args(argv)
 
@@ -72,6 +91,13 @@ def main(argv: list[str] | None = None) -> int:
         print(resolve(settings, wants_ocr(args.ocr)))
     if args.command == "validate":
         print(validate(settings, wants_ocr(args.ocr), args.sample, args.seed))
+    if args.command == "review":
+        ask = partial(llm.chat_json, args.endpoint, args.model)
+        print(review(settings, wants_ocr(args.ocr), ask, args.model, args.limit))
+    if args.command == "review-validate":
+        ask = partial(llm.chat_json, args.endpoint, args.model)
+        print(validate_review(settings, wants_ocr(args.ocr), ask, args.model, args.sample,
+                              agreement_sample=args.agreement))
     if args.command in ("arrange", "all"):
         print(arrange(settings.manifest_tsv, settings.mirror, settings.output).summary())
     return 0
