@@ -74,7 +74,6 @@ class Candidate:
     plain: int
     in_filename: bool
     nearby: bool
-    linked: bool
 
     def describe(self) -> str:
         facts = [f"named {self.strong} times followed by Berhad/Bhd and {self.plain} times without"]
@@ -82,8 +81,6 @@ class Candidate:
             facts.append("matches the filename")
         if self.nearby:
             facts.append("made an announcement of the same type around the same time")
-        if self.linked:
-            facts.append("one of its announcements links an attachment with this id")
         return f"{self.name}: " + "; ".join(facts)
 
 
@@ -119,13 +116,11 @@ def shortlist(
     mentions: dict[str, Mention],
     aliases: dict[str, str],
     attachment_type: str | None,
-    linked: frozenset[str] = frozenset(),
     excluded: frozenset[int] = frozenset(),
 ) -> list[Candidate]:
     filename_hits = context.dictionary.filename_matches(document.filename)
     hits = alias_hits(document.filename, aliases)
     chosen = [core for _, core in rank(mentions, filename_hits, None, hits)][:MAX_CANDIDATES]
-    chosen += [core for core in sorted(linked) if core in context.dictionary.cores and core not in chosen]
     window = None
     if attachment_type:
         window = context.index.window(attachment_type, document.file_id, WINDOW_MARGIN, WINDOW_MAX_SPAN, excluded)
@@ -135,8 +130,7 @@ def shortlist(
         mention = mentions.get(core, Mention(0, 0))
         in_filename = core in filename_hits or hits[core] > 0
         candidates.append(
-            Candidate(core, context.canonical[core], mention.strong, mention.plain, in_filename, core in nearby,
-                      core in linked)
+            Candidate(core, context.canonical[core], mention.strong, mention.plain, in_filename, core in nearby)
         )
     return candidates
 
@@ -271,8 +265,7 @@ def review(settings: Settings, use_ocr: bool, ask: Ask, model: str, limit: int |
             attachment_type = resolution.attachment_type or (document.types[0] if document.types else None)
             evidence = decided.texts.get(document.relpath)
             mentions = evidence.mentions if evidence else {}
-            linked = frozenset(decided.link_candidates.get(document.relpath, {}))
-            candidates = shortlist(context, document, mentions, decided.aliases, attachment_type, linked)
+            candidates = shortlist(context, document, mentions, decided.aliases, attachment_type)
             method, text = read_text(settings, document, use_ocr)
             yield ReviewJob(document, method, text, candidates)
 

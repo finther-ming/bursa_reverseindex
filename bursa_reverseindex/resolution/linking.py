@@ -7,6 +7,13 @@ from bursa_reverseindex.resolution.documents import Document
 from bursa_reverseindex.resolution.pages import filename_key
 
 NEIGHBOUR_STEPS = 50
+CRAWLER_SUFFIX = ".bin"
+
+
+def document_keys(filename: str) -> tuple[str, ...]:
+    if filename.lower().endswith(CRAWLER_SUFFIX):
+        return filename_key(filename[: -len(CRAWLER_SUFFIX)]), filename_key(filename)
+    return (filename_key(filename),)
 
 
 @dataclass(frozen=True)
@@ -51,18 +58,25 @@ class LinkIndex:
             ids[attachment_type].add(attachment_id)
         self.sorted_ids = {attachment_type: sorted(values) for attachment_type, values in ids.items()}
 
+    def exact_anns(self, attachment_id: int, attachment_type: str, keys: tuple[str, ...]) -> set[int]:
+        for key in keys:
+            anns = self.exact.get((attachment_id, attachment_type, key))
+            if anns:
+                return anns
+        return set()
+
     def evidence(self, document: Document) -> LinkEvidence:
-        key = filename_key(document.filename)
+        keys = document_keys(document.filename)
         same = None
         for attachment_type in document.types:
-            anns = self.exact.get((document.file_id, attachment_type, key))
+            anns = self.exact_anns(document.file_id, attachment_type, keys)
             if anns:
                 same = Evidence(attachment_type, frozenset(anns))
                 break
         other_anns: set[int] = set()
         other_type = None
         for attachment_type in sorted(self.types - set(document.types)):
-            anns = self.exact.get((document.file_id, attachment_type, key))
+            anns = self.exact_anns(document.file_id, attachment_type, keys)
             if anns:
                 other_anns |= anns
                 other_type = other_type or attachment_type

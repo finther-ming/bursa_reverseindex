@@ -19,6 +19,8 @@ PAGES = {
 <a href="/FileAccess/apbursaweb/download?id=30&amp;name=EA_DS_ATTACHMENTS">Term Sheet.pdf</a>""",
     1004: """<h3>Change in Boardroom</h3><table><tr><td>ALPHA HOLDINGS BERHAD</td></tr></table><p>2 June 2010</p>
 <a href="/FileAccess/apbursaweb/download?id=50&amp;name=EA_DS_ATTACHMENTS">Profile.pdf</a>""",
+    1005: """<h3>Quarterly</h3><table><tr><td>BETA TECHNOLOGY BHD</td></tr></table><p>30 June 2010</p>
+<a href="/FileAccess/apbursaweb/download?id=80&amp;name=EA_FR_ATTACHMENTS">Results.xls</a>""",
 }
 
 DOCUMENTS = {
@@ -30,6 +32,8 @@ DOCUMENTS = {
     "0-29999/50/DS/Profile.pdf": "director profile",
     "0-29999/60/_UNCATEGORISED/scan.txt": "nothing readable",
     "0-29999/70/_UNCATEGORISED/letter.txt": "BETA TECHNOLOGY BHD writes about ALPHA HOLDINGS BERHAD",
+    "0-29999/80/FR/Results.xls.bin": "figures",
+    "0-29999/20/FR/Undertaking.txt": "undertaking by a director",
 }
 
 
@@ -62,6 +66,10 @@ class EndToEndTest(unittest.TestCase):
             self.assertEqual((pn21.entity, pn21.method), ("ALPHA HOLDINGS BERHAD", "text_in_time_window"))
             self.assertEqual(rows["0-29999/60/_UNCATEGORISED/scan.txt"].kind, "unknown")
             self.assertEqual(rows["0-29999/70/_UNCATEGORISED/letter.txt"].kind, "unknown")
+            crawled = rows["0-29999/80/FR/Results.xls.bin"]
+            self.assertEqual((crawled.entity, crawled.method), ("BETA TECHNOLOGY BHD", "exact_link"))
+            same_id = rows["0-29999/20/FR/Undertaking.txt"]
+            self.assertEqual((same_id.kind, same_id.method), ("unknown", "unresolved"))
 
             asked = []
 

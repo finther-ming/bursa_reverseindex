@@ -19,12 +19,13 @@ Every file here is a hard link to the crawled copy in bursa_source/mirror, so it
     _UNKNOWN_COMPANY/<CATEGORY>/<YEAR>/<file_id>_<original filename>
 
 CATEGORY is Bursa's attachment code: DS, GA, FR, GM, EMTS, TEN, LIP, DMP, or _UNCATEGORISED.
-YEAR is estimated from the announcement number; "undated" when there is no announcement to date it by.
+YEAR is the Date Announced of the announcement that links the file. A file found by its text takes the year of
+the announcements just before and after it when they agree, otherwise "undated".
 
 _index/files.tsv has one row per file with the method and confidence used to name its company:
   exact_link, exact_link_other_type, link_confirmed_by_text   high: the announcement page links to this file
-  id_and_type                                                 medium: same attachment id and type, filename differs
   text_in_time_window, text_anywhere                          medium: company named in the document text
+  llm_read                                                    medium: picked by the local LLM, a best guess
   unresolved                                                  the file is under _UNKNOWN_COMPANY
 """
 

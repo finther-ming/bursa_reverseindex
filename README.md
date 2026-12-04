@@ -23,12 +23,15 @@ to its attachments, so the pipeline works through these sources, strongest first
 | `exact_link` | an announcement links to this id + type + filename | high |
 | `exact_link_other_type` | same id + filename under a different type (the folder's type was a guess) | high |
 | `link_confirmed_by_text` | several linked announcements; the document text names one of them | high |
-| `id_and_type` | an announcement links to this id + type under another filename | medium (`low` when the text names another company) |
 | `text_in_time_window` | the text (or OCR of a scan) names a company that announced around the same time | medium |
 | `text_anywhere` | the text names one company far more often than any other | medium |
 | `llm_read` | the rules were unsure; the local LLM read the text and picked a company, quoting the line that names it | medium |
-| `id_and_type_confirmed_by_llm` | an `id_and_type` match that the text seemed to contradict, confirmed by the LLM | medium |
 | `unresolved` | none of the above; the file goes to `_UNKNOWN_COMPANY` | none |
+
+The crawler adds `.bin` to some filenames (`Ann0302.xls.bin`); the match ignores it. An announcement that links the
+same id and type under a different filename is not used on its own: those ids belong to unrelated files (Bursa
+standard letters and PN21 annexures share ids with other companies' quarterly reports), and a sample of them was
+wrong about five times in six. Such a file is named from its text like any other, or by the LLM.
 
 Text scoring counts each company name found in the first pages (longest name wins, `REIT` is read as
 `REAL ESTATE INVESTMENT TRUST`). A name followed by `Berhad`/`Bhd` counts most, and a name in the letterhead earns a
@@ -43,7 +46,7 @@ documents got a guess; the rest went to `_UNKNOWN_COMPANY`.
 
 ## LLM review of the leftovers
 
-Files still `unresolved`, and `id_and_type` matches marked `low`, can be read by the local LLM on N2
+Files still `unresolved` can be read by the local LLM on N2
 (Qwen3-Next-80B at `http://localhost:8090/v1`). For each file it gets the filename, the category, the first pages
 of text (OCR already cached) and a short list of candidate companies: those named in the text or filename, with
 hints such as "announced around the same time". The server only lets it answer with a name from that list or
@@ -58,6 +61,13 @@ in `bursa_work/llm_review.tsv`, so a stopped run carries on where it left off.
 
 The model server handles one request at a time and is shared, so other users' requests wait at most one answer
 (a few seconds) behind this job.
+
+`review-validate` measured it on 3,000 documents whose company is known from a link, with the links hidden. Where the
+rules agreed with the link it agreed with them every time (100 of 100). Where the rules gave up, it answered for 54%
+of the documents and 70% of those answers were right; about 90% if a company's former name counts as right (most
+misses were renamed companies such as `FBM30ETF`, now `FTSE BURSA MALAYSIA KLCI ETF`). The rest of the misses were
+takeover and appendix documents that mostly describe the other party. These answers are still filed under the
+company, so treat `llm_read` rows in `_index/files.tsv` as a best guess, not a fact.
 
 ## Years
 

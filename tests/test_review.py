@@ -16,9 +16,9 @@ from bursa_reverseindex.resolution.review import (
 from bursa_reverseindex.resolution.review_store import ACCEPTED, accepted_reviews, read_records
 from bursa_reverseindex.system_calls.llm import LlmUnavailable
 
-JMR = Candidate("JMR CONGLOMERATION", "JMR CONGLOMERATION BERHAD", 2, 0, False, True, False)
-OSK = Candidate("OSK INVESTMENT", "OSK INVESTMENT BERHAD", 1, 0, False, False, False)
-FGV = Candidate("FELDA GLOBAL VENTURES HOLDINGS", "FELDA GLOBAL VENTURES HOLDINGS BERHAD", 0, 0, True, False, True)
+JMR = Candidate("JMR CONGLOMERATION", "JMR CONGLOMERATION BERHAD", 2, 0, False, True)
+OSK = Candidate("OSK INVESTMENT", "OSK INVESTMENT BERHAD", 1, 0, False, False)
+FGV = Candidate("FELDA GLOBAL VENTURES HOLDINGS", "FELDA GLOBAL VENTURES HOLDINGS BERHAD", 0, 0, True, False)
 TEXT = "NOTICE OF EXTRAORDINARY GENERAL MEETING\nJMR Conglomeration Berhad\nAdviser: OSK Investment Berhad"
 DOCUMENT = Document("0-29999/20799/GM/Notice of EGM.pdf", 20799, "GM", ("EA_GM",), "Notice of EGM.pdf", 10, False)
 

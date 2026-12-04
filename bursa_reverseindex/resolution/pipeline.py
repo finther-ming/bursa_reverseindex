@@ -3,7 +3,7 @@ import time
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 
 from bursa_reverseindex.config import Settings
@@ -38,7 +38,6 @@ PAGE_HEADER = ("ann_id", "company", "page_year", "stamp_year")
 LINK_HEADER = ("ann_id", "attachment_id", "attachment_type", "filename_key")
 NOT_ISSUER_ENDINGS = ("INVESTMENT BANK",)
 LLM_READ = "llm_read"
-LLM_CONFIRMED = "id_and_type_confirmed_by_llm"
 
 
 def log(message: str) -> None:
@@ -246,12 +245,6 @@ def text_resolution(
         if chosen:
             ann_id, attachment_type = candidates[chosen]
             return Resolution(chosen, ann_id, attachment_type, "link_confirmed_by_text", "high")
-        if len(candidates) == 1:
-            only = next(iter(candidates))
-            ann_id, attachment_type = candidates[only]
-            rival = pick(rank(mentions, filename_hits, None, hits), GLOBAL_RULE)
-            confidence = "low" if rival and rival != only else "medium"
-            return Resolution(only, ann_id, attachment_type, "id_and_type", confidence)
     attachment_type = document.types[0] if document.types else None
     chosen, method, window = text_pick(context, document, attachment_type, mentions, aliases)
     if chosen:
@@ -375,7 +368,6 @@ class Decided:
     decisions: dict[str, Resolution]
     texts: dict[str, TextEvidence]
     aliases: dict[str, str]
-    link_candidates: dict[str, dict[str, tuple[int, str]]]
 
 
 def decide(settings: Settings, use_ocr: bool) -> Decided:
@@ -400,18 +392,11 @@ def decide(settings: Settings, use_ocr: bool) -> Decided:
     for document, candidates in pending:
         evidence = texts.get(document.relpath)
         decisions[document.relpath] = text_resolution(context, document, candidates, evidence, aliases)
-    link_candidates = {document.relpath: candidates for document, candidates in pending if candidates}
-    return Decided(context, decisions, texts, aliases, link_candidates)
+    return Decided(context, decisions, texts, aliases)
 
 
 def needs_review(resolution: Resolution) -> bool:
-    return resolution.method == "unresolved" or resolution.confidence == "low"
-
-
-def document_window(context: Context, document: Document, attachment_type: str | None) -> Window | None:
-    if not attachment_type:
-        return None
-    return context.index.window(attachment_type, document.file_id, WINDOW_MARGIN, WINDOW_MAX_SPAN)
+    return resolution.method == "unresolved"
 
 
 def apply_reviews(context: Context, decisions: dict[str, Resolution], reviews: dict[str, str]) -> int:
@@ -421,12 +406,9 @@ def apply_reviews(context: Context, decisions: dict[str, Resolution], reviews: d
         chosen = reviews.get(document.relpath)
         if not chosen or chosen not in context.dictionary.cores or not needs_review(resolution):
             continue
-        if chosen == resolution.core:
-            decisions[document.relpath] = replace(resolution, method=LLM_CONFIRMED, confidence="medium")
-        else:
-            window = resolution.window or document_window(context, document, resolution.attachment_type)
-            attachment_type = resolution.attachment_type
-            decisions[document.relpath] = Resolution(chosen, None, attachment_type, LLM_READ, "medium", window)
+        decisions[document.relpath] = Resolution(
+            chosen, None, resolution.attachment_type, LLM_READ, "medium", resolution.window
+        )
         applied += 1
     return applied
 
